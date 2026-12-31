@@ -43,7 +43,7 @@ Boots a **genuine ARM64 virtual machine**: UEFI firmware (`edk2-aarch64-code.fd`
 2. Tap **+ Install / Download**:
    - **Fast Container (PRoot)** → pick a distro → Install.
    - **Real Hardware VM (QEMU)** → pick a distro → Download VM image.
-   - Or **Import image** to load your own `.tar*`/`.iso` rootfs or `.qcow2`/`.img`/`.raw`/`.iso` disk image.
+   - Or **Import image** to load your own `.tar*`/`.iso` rootfs or `.qcow2`/`.img`/`.raw`/`.iso` disk image. Compression is detected from magic bytes (`.xz`, `.gz`, `.bz2`, `.zst`, `.zip`, `.lzma`, `.zlib`, `.tar.*` and uncompressed), so filenames and URL query strings do not matter.
 3. Downloads run in a foreground service with a notification (disable battery optimization for uninterrupted large downloads).
 4. On a distro card:
    - **Shell** → container terminal with virtual keyboard.
@@ -55,17 +55,23 @@ Boots a **genuine ARM64 virtual machine**: UEFI firmware (`edk2-aarch64-code.fd`
 
 ## Build from source
 
-Requires `aapt2`, `javac`, `d8`, `apksigner`, `keytool`, `zip`, and `aarch64-linux-android-clang` (Termux / AntiGem on Android, or Android SDK tools on Linux):
+Requires `aapt2`, `javac`, `d8`, `apksigner`, `keytool`, `zip`, and an Android C cross-compiler (`aarch64-linux-android-clang`, `x86_64-linux-android-clang`, `armv7a-linux-androideabi-clang`, `i686-linux-android-clang` — Termux / AntiGem on Android, or Android NDK on Linux):
 
 ```sh
 ./build.sh
 ```
 
-Produces `./FreeDroidVM.apk` signed with `keystore/debug.keystore`.
+Produces `./FreeDroidVM.apk` signed with `keystore/debug.keystore`. `build.sh` builds `libfdvmpty.so` for every ABI whose cross-compiler is installed; set `CC_<ABI>` to override compiler names (e.g. `CC_x86_64=...`).
+
+## Universal decompression / architecture support
+
+VM image decompression and rootfs tar extraction are **100% pure Java** (`UniversalDecompress.java`, using XZ for Java, Apache Commons Compress, Commons IO and `unzstd`) — no `busybox`/`unxz`/native decoder binaries and no `sun.misc.Unsafe`. This works identically on **arm64-v8a, x86_64, armeabi-v7a, x86 and any other ABI**, and handles xz, gzip, bzip2, zstd, zip, lzma, zlib, tar and uncompressed images detected by magic bytes.
+
+The bundled QEMU ARM64 binary and PRoot helpers are compiled for `arm64-v8a`; booting a QEMU VM or running a PRoot shell needs an arm64-v8a device, while downloading/decompressing/importing images works everywhere. On non-arm64 devices the app automatically uses the pure-Java rootfs tar extractor (symlinks, hardlinks and permissions included).
 
 ## How it works
 
-- **PRoot** userlands are extracted from official distro rootfs tarballs and executed with `proot -0 -r <rootfs>` using bundled `proot`, `loader`, `busybox`, `tar`, `unzstd`, `unsquashfs` and Android's `/system/bin/linker64` (noexec-safe).
+- **PRoot** userlands are extracted from official distro rootfs tarballs (native tar/busybox on arm64, pure-Java tar extractor on all other ABIs) and executed with `proot -0 -r <rootfs>` using bundled `proot`, `loader`, `busybox`, `tar`, `unzstd`, `unsquashfs` and Android's `/system/bin/linker64` (noexec-safe).
 - **QEMU** is extracted on first VM launch from `assets/qemu` into `codeCacheDir` (executable, app-private) and launched with `-M virt -cpu max -bios edk2-aarch64-code.fd -display none -vnc 127.0.0.1:0`.
 - The app runs a local HTTP/WebSocket server (`LocalHttpWsServer` + `WsTcpProxy`) serving noVNC and bridging WebSockets to the local VNC port, so the VM screen renders inside a `WebView` with touch and virtual keyboard input.
 - Cloud-init `NoCloud` seed is supplied as a QEMU `vvfat` drive labelled `CIDATA` for Ubuntu and Arch images; Debian/Gentoo console images boot directly to a passwordless root prompt.

@@ -160,27 +160,29 @@ public class VmManager {
                 }
             }
         } catch (Throwable t) {
-            cb.onLog("Asset copy warning: " + t.getMessage());
+            if (cb != null) cb.onLog("Asset copy warning: " + t.getMessage());
         }
 
         File proot = prootBin();
         File loader = loaderBin();
-        if (!proot.exists()) cb.onLog("WARNING: proot binary missing (shell/desktop may not work). nativeLibDir=" + nativeBinDir());
-        if (!loader.exists()) cb.onLog("WARNING: proot loader missing. nativeLibDir=" + nativeBinDir());
+        if (!proot.exists() && cb != null) cb.onLog("WARNING: proot binary missing (shell/desktop may not work). nativeLibDir=" + nativeBinDir());
+        if (!loader.exists() && cb != null) cb.onLog("WARNING: proot loader missing. nativeLibDir=" + nativeBinDir());
         try { chmod755(proot); } catch (Throwable ignored) {}
         try { chmod755(loader); } catch (Throwable ignored) {}
 
         // Self-test proot (warn only)
         try {
             String err = prootSelfTestError();
-            if (err != null) {
-                cb.onLog("WARNING: proot self-test failed: " + err);
-                cb.onLog("Continuing (download/extract does not need proot)...");
-            } else {
-                cb.onLog("proot OK: " + proot.getAbsolutePath());
+            if (cb != null) {
+                if (err != null) {
+                    cb.onLog("WARNING: proot self-test failed: " + err);
+                    cb.onLog("Continuing (download/extract does not need proot)...");
+                } else {
+                    cb.onLog("proot OK: " + proot.getAbsolutePath());
+                }
             }
         } catch (Throwable t) {
-            cb.onLog("WARNING: proot self-test error: " + t);
+            if (cb != null) cb.onLog("WARNING: proot self-test error: " + t);
         }
     }
 
@@ -418,6 +420,17 @@ public class VmManager {
 
         cb.onLog("Extracting archive: " + archive.getName());
         cb.onProgress(-1, "Extracting... this can take a while");
+
+        // On non-arm64 devices the bundled native tar/busybox cannot run, so use the
+        // pure-Java extractor directly (works on every ABI).
+        if (!isArm64()) {
+            cb.onLog("Using pure-Java tar extractor (architecture independent)...");
+            UniversalDecompress.extractTar(archive, destRoot,
+                (pct, msg) -> cb.onProgress(pct, msg));
+            flattenIfNeeded(destRoot, cb);
+            return;
+        }
+
         int rc = runCommand(cmd, null, env, cb);
         if (rc != 0) {
             // retry with system tar
@@ -439,6 +452,16 @@ public class VmManager {
             cmd3.add("-C");
             cmd3.add(destRoot.getAbsolutePath());
             rc = runCommand(cmd3, null, env, cb);
+        }
+        if (rc != 0) {
+            cb.onLog("Native tar failed, trying pure-Java extractor...");
+            try {
+                UniversalDecompress.extractTar(archive, destRoot,
+                    (pct, msg) -> cb.onProgress(pct, msg));
+                rc = 0;
+            } catch (Throwable t) {
+                cb.onLog("Pure-Java extraction failed: " + t.getMessage());
+            }
         }
         if (rc != 0) {
             throw new RuntimeException("Extraction failed (exit code " + rc + "). The archive may be unsupported or corrupted.");
@@ -1150,22 +1173,97 @@ public class VmManager {
         return null;
     }
 
-    /** Decompress a .xz file using bundled busybox unxz. */
-    public File decompressXz(File in, LogCallback cb) throws Exception {
-        File out = new File(in.getParentFile(), in.getName().replaceAll("\\.xz$", ""));
-        if (out.exists() && out.length() > 1024 * 1024) return out;
-        ensureProotInstalled(cb);
-        List<String> cmd = binCmd(busyboxBin());
-        cmd.add("sh"); cmd.add("-c");
-        cmd.add(busyboxBin().getAbsolutePath() + " unxz -c '" + in.getAbsolutePath() + "' > '" + out.getAbsolutePath() + "'");
-        cb.onLog("Decompressing XZ: " + in.getName());
-        cb.onProgress(-1, "Decompressing image...");
-        int rc = runCommand(cmd, null, null, cb);
-        if (rc != 0 || !out.exists() || out.length() < 1024 * 1024) {
-            throw new RuntimeException("Failed to decompress " + in.getName() + " (exit " + rc + ")");
+    /** True when the device CPU is 64-bit ARM (required for the bundled QEMU / PRoot binaries). */
+    public static boolean isArm64() {
+        for (String abi : Build.SUPPORTED_ABIS) {
+            if ("arm64-v8a".equals(abi)) return true;
         }
-        in.delete();
-        return out;
+        return false;
+    }
+
+    /**
+     * Pure-Java decompression of a downloaded/imported VM image into the VM's own directory.
+     * Works on every CPU architecture and supports xz, gz, bz2, zst, zip, lzma, zlib, tar
+     * and uncompressed qcow2/raw/iso images (format detected from magic bytes).
+     */
+    public File prepareVmImage(String id, File archive, LogCallback cb) throws Exception {
+        File dir = vmDir(id);
+        String detected = UniversalDecompress.detect(archive);
+        if (cb != null) {
+            cb.onLog("Detected image format: " + detected + " (pure Java, architecture independent)");
+        }
+        UniversalDecompress.Progress progress = new UniversalDecompress.Progress() {
+            @Override public void onProgress(int pct, String msg) {
+                if (cb != null) cb.onProgress(pct, msg);
+            }
+        };
+
+        File staged = new File(tmpDir(), "vm_stage_" + System.currentTimeMillis() + ".img");
+        if (staged.exists()) staged.delete();
+        try {
+            UniversalDecompress.decompress(archive, staged, detected, progress);
+            if (UniversalDecompress.unpackTarIfNeeded(staged, progress) && cb != null) {
+                cb.onLog("Extracted disk image from tar archive");
+            }
+            String ext = UniversalDecompress.guessDiskExtension(staged);
+            File target = new File(dir, "disk." + ext);
+            if (target.exists()) target.delete();
+            if (!staged.renameTo(target)) {
+                try (InputStream a = new FileInputStream(staged); OutputStream b = new FileOutputStream(target)) {
+                    byte[] buf = new byte[131072];
+                    int n;
+                    while ((n = a.read(buf)) >= 0) b.write(buf, 0, n);
+                }
+                staged.delete();
+            }
+            if (target.length() < 64 * 1024) {
+                target.delete();
+                throw new RuntimeException("Decompressed image is too small (" + target.length() + " bytes)");
+            }
+            if (cb != null) {
+                cb.onLog("Image ready: " + target.getName() + " (" + humanSize(target.length()) + ", " + ext + ")");
+            }
+            archive.delete();
+            return target;
+        } catch (Throwable t) {
+            staged.delete();
+            throw t;
+        }
+    }
+
+    /** Backwards-compatible pure-Java replacement for the old busybox-based unxz helper. */
+    public File decompressXz(File in, LogCallback cb) throws Exception {
+        File out = new File(in.getParentFile(), in.getName().replaceAll("(?i)\\.xz$", ""));
+        if (out.exists() && out.length() > 1024 * 1024) return out;
+        if (cb != null) cb.onLog("Decompressing " + in.getName() + " (pure Java)...");
+        UniversalDecompress.Progress progress = new UniversalDecompress.Progress() {
+            @Override public void onProgress(int pct, String msg) {
+                if (cb != null) cb.onProgress(pct, msg);
+            }
+        };
+        try {
+            String fmt = UniversalDecompress.decompress(in, out, progress);
+            if (UniversalDecompress.unpackTarIfNeeded(out, progress)) {
+                // tar container unpacked in place; finalize extension below
+            }
+            String ext = UniversalDecompress.guessDiskExtension(out);
+            File renamed = new File(out.getParentFile(), out.getName().replaceAll("\\.(img|raw|qcow2|iso)$", "") + "." + ext);
+            if (!renamed.equals(out)) {
+                if (renamed.exists()) renamed.delete();
+                out.renameTo(renamed);
+                out = renamed;
+            }
+            if (out.length() < 64 * 1024) {
+                out.delete();
+                throw new RuntimeException("Decompressed image is too small (" + out.length() + " bytes)");
+            }
+            in.delete();
+            if (cb != null) cb.onLog("Decompressed " + fmt + " -> " + out.getName() + " (" + humanSize(out.length()) + ")");
+            return out;
+        } catch (Throwable t) {
+            out.delete();
+            throw t;
+        }
     }
 
     /** Build QEMU argv for booting a real ARM64 virtual machine with VNC display. */

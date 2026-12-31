@@ -159,6 +159,12 @@ public class DisplayActivity extends Activity {
     }
 
     private void startVm() {
+        if (!VmManager.isArm64()) {
+            status.setText("This device is not arm64-v8a. Image decompression works on all CPUs, "
+                    + "but the bundled QEMU ARM64 binary needs an arm64 Android device to boot a VM.");
+            Toast.makeText(this, "QEMU VM requires arm64-v8a Android", Toast.LENGTH_LONG).show();
+            return;
+        }
         status.setText("Preparing QEMU runtime (first boot extracts ~130 MB)...");
         new Thread(() -> {
             try {

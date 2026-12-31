@@ -187,7 +187,7 @@ public class InstallActivity extends Activity {
         RadioButton custom = new RadioButton(this);
         custom.setId(idBase + distros.size());
         custom.setText("Import custom image\n" + (vm
-            ? "Pick a .qcow2, .img, .raw, .iso or .xz compressed disk image"
+            ? "Pick .qcow2/.img/.raw/.iso, or .xz/.gz/.bz2/.zst/.zip/.tar compressed images (auto-detected, any CPU)"
             : "Pick a rootfs .tar, .tar.gz, .tar.xz, .tar.zst or live .iso"));
         custom.setTextColor(0xFFE6EDF3);
         custom.setPadding(8, 18, 8, 18);

@@ -315,8 +315,11 @@ public class InstallService extends Service {
         appendLog("==> Downloading QEMU VM image for " + d.name);
         File archive = null;
         try {
+            if (!VmManager.isArm64()) {
+                appendLog("NOTE: this device is not arm64-v8a. Image download/decompression works on all CPUs, "
+                        + "but the bundled QEMU binary requires an arm64 Android device to boot the VM.");
+            }
             dm.ensureQemuInstalled(cb());
-            File dir = dm.vmDir(d.id);
             File existing = dm.findVmImage(d.id);
             if (existing != null) {
                 appendLog("VM image already present: " + existing.getName());
@@ -325,27 +328,14 @@ public class InstallService extends Service {
             }
             String url = dm.resolveQemuUrl(d.qemuUrl, cb());
             appendLog("Source: " + url);
-            String fname = url.substring(url.lastIndexOf('/') + 1);
+            String fname = cleanFileName(url.substring(url.lastIndexOf('/') + 1));
             if (fname.isEmpty() || !fname.contains(".")) fname = d.id + ".qcow2";
-            archive = new File(dm.tmpDir(), fname);
+            archive = new File(dm.tmpDir(), VmManager.sanitize(fname));
             if (archive.exists()) archive.delete();
             dm.downloadToFile(url, archive, cb());
             if (cancelRequested) throw new RuntimeException("Cancelled");
 
-            File target;
-            if (fname.toLowerCase().endsWith(".xz")) {
-                target = dm.decompressXz(archive, cb());
-            } else {
-                target = new File(dir, "disk." + d.qemuFormat);
-                if (target.exists()) target.delete();
-                if (!archive.renameTo(target)) {
-                    java.io.FileInputStream in = new java.io.FileInputStream(archive);
-                    java.io.FileOutputStream out = new java.io.FileOutputStream(target);
-                    byte[] buf = new byte[65536]; int n;
-                    while ((n = in.read(buf)) >= 0) out.write(buf, 0, n);
-                    out.close(); in.close(); archive.delete();
-                }
-            }
+            File target = dm.prepareVmImage(d.id, archive, cb());
             if (d.qemuNeedsSeed) {
                 dm.writeCloudSeed(d.id, d.qemuUser, d.qemuPassword != null ? d.qemuPassword : "freedroid");
                 appendLog("Cloud-init seed written. Login: " + d.qemuUser + " / " + d.qemuPassword);
@@ -368,16 +358,13 @@ public class InstallService extends Service {
         appendLog("==> Importing VM disk image: " + name);
         File archive = null;
         try {
+            if (!VmManager.isArm64()) {
+                appendLog("NOTE: this device is not arm64-v8a. Image decompression works on all CPUs, "
+                        + "but the bundled QEMU binary requires an arm64 Android device to boot the VM.");
+            }
             dm.ensureQemuInstalled(null);
             String fname = displayName != null ? displayName : ("vm-" + System.currentTimeMillis() + ".qcow2");
-            String lower = fname.toLowerCase();
-            String ext = "qcow2";
-            if (lower.endsWith(".img") || lower.endsWith(".raw")) ext = "raw";
-            else if (lower.endsWith(".iso")) ext = "iso";
-            else if (lower.endsWith(".qcow2.xz") || lower.endsWith(".img.xz")) {
-                ext = lower.endsWith(".qcow2.xz") ? "qcow2" : "raw";
-            }
-            archive = new File(dm.tmpDir(), VmManager.sanitize(fname));
+            archive = new File(dm.tmpDir(), VmManager.sanitize(cleanFileName(fname)));
             if (archive.exists()) archive.delete();
             appendLog("Copying selected file into app storage...");
             InputStream in = getContentResolver().openInputStream(Uri.parse(uriStr));
@@ -390,19 +377,7 @@ public class InstallService extends Service {
                 if (now - last > 800) { last = now; updateNotif("Copying: " + VmManager.humanSize(got), -1, true); }
             }
             os.close(); in.close();
-            File target;
-            if (lower.endsWith(".xz")) {
-                target = dm.decompressXz(archive, cb());
-            } else {
-                target = new File(dm.vmDir(id), "disk." + ext);
-                if (target.exists()) target.delete();
-                if (!archive.renameTo(target)) {
-                    java.io.FileInputStream fi = new java.io.FileInputStream(archive);
-                    java.io.FileOutputStream fo = new java.io.FileOutputStream(target);
-                    while ((n = fi.read(buf)) >= 0) fo.write(buf, 0, n);
-                    fo.close(); fi.close(); archive.delete();
-                }
-            }
+            File target = dm.prepareVmImage(id, archive, cb());
             appendLog("==> DONE. Imported " + VmManager.humanSize(target.length()) + " as " + name + ".");
             finishRun(true, name + " imported");
         } catch (Throwable t) {
@@ -411,5 +386,15 @@ public class InstallService extends Service {
             try { if (archive != null && archive.exists()) archive.delete(); } catch (Throwable ignored) {}
             finishRun(false, "Import failed: " + msg);
         }
+    }
+
+    private static String cleanFileName(String s) {
+        if (s == null) return "image.qcow2";
+        int q = s.indexOf('?');
+        if (q >= 0) s = s.substring(0, q);
+        int h = s.indexOf('#');
+        if (h >= 0) s = s.substring(0, h);
+        try { s = java.net.URLDecoder.decode(s, "UTF-8"); } catch (Throwable ignored) {}
+        return s;
     }
 }
