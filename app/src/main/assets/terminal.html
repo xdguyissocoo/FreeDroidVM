@@ -1,0 +1,71 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+  <title>FreeDroidVM Terminal</title>
+  <link rel="stylesheet" href="term/xterm.css" />
+  <style>
+    html, body { margin:0; padding:0; height:100%; background:#0f1115; overflow:hidden; }
+    #term { position:absolute; inset:0; padding:6px; box-sizing:border-box; }
+    .xterm { height:100%; }
+  </style>
+</head>
+<body>
+  <div id="term"></div>
+  <script src="term/xterm.js"></script>
+  <script src="term/addon-fit.js"></script>
+  <script>
+    const term = new Terminal({
+      cursorBlink: true,
+      fontSize: 14,
+      fontFamily: '"DejaVu Sans Mono", "Liberation Mono", monospace',
+      theme: { background: '#0f1115', foreground: '#e6edf3', cursor: '#6ee7a8' },
+      scrollback: 5000,
+      convertEol: false
+    });
+    const fitAddon = new FitAddon.FitAddon();
+    term.loadAddon(fitAddon);
+    term.open(document.getElementById('term'));
+    fitAddon.fit();
+
+    function sendResize() {
+      try {
+        fitAddon.fit();
+        if (window.Android && window.Android.resize) {
+          window.Android.resize(term.cols, term.rows);
+        }
+      } catch(e) {}
+    }
+    window.addEventListener('resize', () => setTimeout(sendResize, 100));
+    setTimeout(sendResize, 200);
+    setTimeout(sendResize, 800);
+
+    window._droidWriteB64 = function(b64) {
+      try {
+        const bin = atob(b64);
+        const bytes = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+        term.write(bytes);
+      } catch(e) {}
+    };
+
+    term.onData(data => {
+      try {
+        // encode as utf-8 bytes -> base64
+        const enc = new TextEncoder();
+        const bytes = enc.encode(data);
+        let bin = '';
+        for (let i=0;i<bytes.length;i++) bin += String.fromCharCode(bytes[i]);
+        const b64 = btoa(bin);
+        if (window.Android && window.Android.write) window.Android.write(b64);
+      } catch(e) {}
+    });
+
+    // expose size getter for Java
+    window._droidGetSize = function() {
+      return JSON.stringify({cols: term.cols, rows: term.rows});
+    };
+  </script>
+</body>
+</html>

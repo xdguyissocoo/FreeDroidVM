@@ -1,0 +1,118 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:background="#0F1115">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:padding="6dp"
+        android:background="#161B26">
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:gravity="center_vertical">
+            <Button
+                android:id="@+id/btn_back"
+                android:layout_width="44dp"
+                android:layout_height="36dp"
+                android:text="←"
+                android:textAllCaps="false"
+                android:backgroundTint="#232A3A"
+                android:textColor="#E6EDF3" />
+            <TextView
+                android:id="@+id/display_title"
+                android:layout_width="0dp"
+                android:layout_weight="1"
+                android:layout_height="wrap_content"
+                android:layout_marginLeft="8dp"
+                android:text="Display"
+                android:textColor="#E6EDF3"
+                android:textStyle="bold"
+                android:textSize="14sp" />
+            <Button
+                android:id="@+id/btn_mouse"
+                android:layout_width="wrap_content"
+                android:layout_height="36dp"
+                android:text="Tap: Left"
+                android:textAllCaps="false"
+                android:textSize="11sp"
+                android:backgroundTint="#232A3A"
+                android:textColor="#E6EDF3" />
+            <Button
+                android:id="@+id/btn_keyboard"
+                android:layout_width="wrap_content"
+                android:layout_height="36dp"
+                android:layout_marginLeft="4dp"
+                android:text="⌨"
+                android:textAllCaps="false"
+                android:backgroundTint="#7C3AED"
+                android:textColor="#FFFFFF" />
+        </LinearLayout>
+        <TextView
+            android:id="@+id/display_status"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:paddingLeft="4dp"
+            android:text="Starting..."
+            android:textColor="#8BA3C7"
+            android:textSize="11sp" />
+        <HorizontalScrollView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:scrollbars="none">
+            <LinearLayout
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal">
+                <Button
+                    android:id="@+id/btn_cad"
+                    android:layout_width="wrap_content"
+                    android:layout_height="32dp"
+                    android:text="Ctrl+Alt+Del"
+                    android:textAllCaps="false"
+                    android:textSize="11sp"
+                    android:backgroundTint="#232A3A"
+                    android:textColor="#E6EDF3" />
+                <Button
+                    android:id="@+id/btn_console"
+                    android:layout_width="wrap_content"
+                    android:layout_height="32dp"
+                    android:layout_marginLeft="4dp"
+                    android:text="Console"
+                    android:textAllCaps="false"
+                    android:textSize="11sp"
+                    android:backgroundTint="#232A3A"
+                    android:textColor="#E6EDF3" />
+                <Button
+                    android:id="@+id/btn_stop"
+                    android:layout_width="wrap_content"
+                    android:layout_height="32dp"
+                    android:layout_marginLeft="4dp"
+                    android:text="Stop"
+                    android:textAllCaps="false"
+                    android:textSize="11sp"
+                    android:backgroundTint="#3B1E28"
+                    android:textColor="#F87171" />
+            </LinearLayout>
+        </HorizontalScrollView>
+    </LinearLayout>
+
+    <WebView
+        android:id="@+id/web_display"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1" />
+
+    <LinearLayout
+        android:id="@+id/keyboard_box"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:visibility="gone" />
+</LinearLayout>

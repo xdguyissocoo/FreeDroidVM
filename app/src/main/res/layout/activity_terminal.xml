@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:background="#0F1115">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="44dp"
+        android:orientation="horizontal"
+        android:gravity="center_vertical"
+        android:paddingLeft="6dp"
+        android:paddingRight="6dp"
+        android:background="#161B26">
+        <Button
+            android:id="@+id/btn_back"
+            android:layout_width="44dp"
+            android:layout_height="36dp"
+            android:text="←"
+            android:textAllCaps="false"
+            android:backgroundTint="#232A3A"
+            android:textColor="#E6EDF3" />
+        <TextView
+            android:id="@+id/term_title"
+            android:layout_width="0dp"
+            android:layout_weight="1"
+            android:layout_height="wrap_content"
+            android:layout_marginLeft="8dp"
+            android:text="Terminal"
+            android:textColor="#E6EDF3"
+            android:textStyle="bold"
+            android:textSize="14sp" />
+        <Button
+            android:id="@+id/btn_ctrlc"
+            android:layout_width="wrap_content"
+            android:layout_height="36dp"
+            android:text="Ctrl+C"
+            android:textAllCaps="false"
+            android:textSize="11sp"
+            android:backgroundTint="#232A3A"
+            android:textColor="#E6EDF3" />
+        <Button
+            android:id="@+id/btn_keyboard"
+            android:layout_width="wrap_content"
+            android:layout_height="36dp"
+            android:layout_marginLeft="6dp"
+            android:text="⌨"
+            android:textAllCaps="false"
+            android:backgroundTint="#7C3AED"
+            android:textColor="#FFFFFF" />
+    </LinearLayout>
+
+    <WebView
+        android:id="@+id/web_terminal"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1" />
+
+    <LinearLayout
+        android:id="@+id/keyboard_box"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:visibility="gone" />
+</LinearLayout>
